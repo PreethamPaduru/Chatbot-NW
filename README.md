@@ -1,75 +1,113 @@
-# EduReach — Agentic College Chatbot · Part 2 starter
+# EduReach College Platform
 
-Starter code for **Part 2: AI Chat Agent + AI Voice Agent**.
+EduReach is a full-stack college information and admissions engagement app. Visitors can explore a college-style landing page, create an account, and—after signing in—ask an AI counselor questions grounded in a college knowledge base.
 
-This is the finished Part 1 codebase — working signup/login/JWT auth plus the full static
-college site. Download it and follow the Part 2 reading material from the start. If you
-completed Part 1 yourself, you can keep using your own code instead.
+The project includes a React and TypeScript client, an Express and TypeScript API, JWT authentication, MongoDB persistence, and a retrieval-augmented generation (RAG) chat flow powered by Google Gemini and MongoDB Atlas Vector Search.
 
-> Part 2 is published as **two reading materials** — a chat-agent backend document
-> (RAG, LangChain, Atlas Vector Search) followed by a document covering the chat frontend
-> and the whole voice agent. Work through them in that order.
+> **Project scope:** The AI chat is implemented. The counselor call popup is currently a UI placeholder; outbound voice calling and Vapi integration are not implemented.
 
-## Already working
+## Features
 
-- **Auth** — signup, login, bcrypt hashing, JWT issue/verify, protected-route middleware,
-  global error handler
-- **Frontend** — 14 components, login/signup pages, `AuthContext`, axios instance with a
-  token interceptor, content gated behind login
+- College landing page with course, mentor, campus life, event, and placement sections.
+- Signup and login with bcrypt password hashing and JWT authentication.
+- Authenticated chat interface with suggested questions.
+- RAG knowledge ingestion: loads `server/knowledge-base/edureach-knowledge.txt`, splits it into chunks, creates Google embeddings, and stores them in MongoDB Atlas.
+- Chat retrieval using Atlas Vector Search, followed by a Gemini response.
+- Responsive client styling with Tailwind CSS.
 
-`CallPopup.tsx` is a placeholder — you build the real one in Part 2.
-`server/src/services/` and `server/knowledge-base/` are empty, waiting for your Part 2 files.
+## Technology
 
-## You will build
+| Area | Stack |
+| --- | --- |
+| Client | React 19, TypeScript, Vite, Tailwind CSS 4, React Router, Axios |
+| API | Node.js, Express 5, TypeScript |
+| Database | MongoDB Atlas with Mongoose and LangChain Atlas Vector Search |
+| AI | Google Gemini (`gemini-2.5-flash`) and `gemini-embedding-001` via LangChain |
+| Authentication | bcryptjs and JSON Web Tokens |
 
-**RAG chat agent** — `knowledge-base/edureach-knowledge.txt`, `knowledge-doc.model.ts`,
-`rag.service.ts`, `chat.controller.ts`, `chat.routes.ts`, `chat.service.ts`,
-`ChatDrawer.tsx`, `FloatingChatButton.tsx`
+## Requirements
 
-**Voice agent** — `vapi.service.ts` (server), `vapi.controller.ts`, `vapi.routes.ts`,
-`vapi.service.ts` (client), and the real `CallPopup.tsx`
+- Node.js 24 or later (the server uses Node's direct TypeScript support)
+- npm
+- A MongoDB Atlas database
+- A Google AI Studio API key
 
-**Plus edits** to `app.ts`, `server.ts`, `App.tsx`, and `content.ts`.
+## Run locally
 
-## First-time setup
+### 1. Configure the server
 
 ```bash
-# 1. Backend
 cd server
 npm install
-cp .env.example .env      # then fill in your own values
-npm run dev               # http://localhost:5000
 ```
+
+Create `server/.env` using the following values:
+
+```dotenv
+PORT=5000
+MONGODB_URI=mongodb+srv://<username>:<password>@<cluster-url>/<database>
+JWT_SECRET=<long-random-secret>
+JWT_EXPIRES_IN=7d
+CLIENT_URL=http://localhost:5173
+GOOGLE_API_KEY=<google-ai-studio-api-key>
+```
+
+`server/.env.example` is included as a template. Keep real credentials in `.env`; do not commit them.
+
+Start the API:
 
 ```bash
-# 2. Frontend (second terminal)
-cd client
-npm install
-npm run dev               # http://localhost:5173
+npm run dev
 ```
 
-### Environment variables
+The server listens at `http://localhost:5000`. On startup it connects to MongoDB and indexes the knowledge text if the `edureach_db.knowledge_docs` collection does not already contain embedded chunks.
 
-`.env.example` carries the Part 1 variables. Part 2 has you add `GOOGLE_API_KEY` and the
-three `VAPI_*` variables as you reach those steps.
+### 2. Configure MongoDB Atlas Vector Search
 
-| Variable | Where to get it |
-|---|---|
-| `MONGODB_URI` | MongoDB Atlas → Connect → Drivers |
-| `JWT_SECRET` | Any long random string you choose |
-| `GOOGLE_API_KEY` | Google AI Studio (chat agent, Step 1) |
-| `VAPI_API_KEY`, `VAPI_ASSISTANT_ID`, `VAPI_PHONE_NUMBER_ID` | Vapi dashboard (voice agent, Step 1) |
+Create a Vector Search index on the `edureach_db.knowledge_docs` collection named `edureach_vector_index`. Use `embedding` as the vector field and set `numDimensions` to the dimension of `gemini-embedding-001` embeddings (3072). A matching Atlas Vector Search index is required for chat retrieval; a normal MongoDB index is not sufficient.
 
-**No new packages to install** — every LangChain dependency Part 2 needs is already in
-`server/package.json`.
+### 3. Start the client
 
-Requires **Node.js 24+** — the server runs `.ts` files directly, with no build step.
+In a second terminal:
 
-> `.env` is gitignored. Never commit real credentials.
+```bash
+cd client
+npm install
+npm run dev
+```
 
-## Session goal
+Open `http://localhost:5173`. The client currently calls the API at `http://localhost:5000/api` (configured in `client/src/services/api.ts`).
 
-Log in, open the chat drawer, and get an answer grounded in the college knowledge base
-(not generic LLM knowledge). Then trigger a real outbound counselor call from `CallPopup`.
-Note that chat stays silent until you create the Atlas **Vector Search index** in
-*"Create Atlas Vector Search Index"* — the last step of the chat-agent backend document.
+## API overview
+
+| Method | Endpoint | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/api/auth/register` | Public | Create an account |
+| `POST` | `/api/auth/login` | Public | Authenticate and receive a JWT |
+| `GET` | `/api/auth/me` | Bearer token | Return the signed-in user's profile |
+| `POST` | `/api/chat/message` | Bearer token | Get an answer from the college knowledge base |
+
+The chat request body is `{ "message": "What courses do you offer?" }`. Successful responses return the answer under `data.message`.
+
+## Project structure
+
+```text
+edureach-platform/
+├── client/
+│   └── src/                 # React pages, components, auth context, and API services
+└── server/
+    ├── knowledge-base/      # Source text used for retrieval
+    └── src/
+        ├── config/          # MongoDB connection
+        ├── controllers/     # Auth and chat request handlers
+        ├── middleware/      # JWT authentication and error handling
+        ├── models/          # Mongoose models
+        ├── routes/          # API routes
+        └── services/        # RAG ingestion and response generation
+```
+
+## Known limitations
+
+- `CallPopup` displays a placeholder. No real-time voice or outbound call functionality is connected.
+- The demo college content is static and should be replaced with verified institution information before presenting it as a real college service.
+- The client API URL is currently hard-coded to localhost, so deployment requires configuring it for the hosted API.
